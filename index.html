@@ -123,13 +123,15 @@
   .ho-clr { background: #f3f4f6; color: #6b7280; }
   .ho-del { background: #ef4444; color: #fff; }
   .hist-item {
-    background: #fff; border: 1px solid #fde68a; border-radius: 10px;
+    background: #fff; border: 2px solid #fde68a; border-radius: 10px;
     padding: 8px 10px; margin-bottom: 6px;
     display: flex; align-items: center; gap: 8px;
+    cursor: pointer;
   }
+  .hist-item.active { border-color: #f59e0b; background: #fffdf5; }
   .hist-item input[type=checkbox] { width: 16px; height: 16px; accent-color: #f59e0b; }
-  .hist-time { font-size: 0.7rem; color: #94a3b8; flex: 1; white-space: nowrap; }
-  .hist-summ { font-size: 0.8rem; color: #78350f; flex: 2; }
+  .hist-time { font-size: 0.7rem; color: #94a3b8; flex: 1; white-space: nowrap; pointer-events: none; }
+  .hist-summ { font-size: 0.8rem; color: #78350f; flex: 2; pointer-events: none; }
   .hist-del {
     font-size: 0.75rem; background: #fee2e2; color: #ef4444; border: none;
     border-radius: 6px; padding: 4px 8px; cursor: pointer; font-weight: 700;
@@ -201,6 +203,7 @@ const counts = Object.fromEntries(Z.map(z => [z.n, 0]));
 let history = [];
 let hid = 0;
 let selected = new Set();
+let viewingId = null;  // 当前正在查看的历史记录 ID
 
 // ========== 渲染卡片 ==========
 const grid = document.getElementById('grid');
@@ -278,7 +281,7 @@ function calculate() {
   hid++;
   history.unshift({ id: hid, time: now(), results });
   selected.clear();
-  renderAll();
+  renderAll(true);
 }
 
 function now() {
@@ -307,8 +310,16 @@ function renderCurrent(results) {
   });
 }
 
-function renderAll() {
-  if (history.length) {
+function renderAll(fromCalculate) {
+  if (fromCalculate && history.length) {
+    viewingId = history[0].id;
+    renderCurrent(history[0].results);
+  } else if (viewingId) {
+    const rec = history.find(r => r.id === viewingId);
+    if (rec) renderCurrent(rec.results);
+    else { viewingId = null; document.getElementById('rph').style.display = ''; document.getElementById('rlist').innerHTML = ''; }
+  } else if (history.length) {
+    viewingId = history[0].id;
     renderCurrent(history[0].results);
   } else {
     document.getElementById('rph').style.display = '';
@@ -322,22 +333,31 @@ function renderHistory() {
   const hl = document.getElementById('hlist');
   if (!history.length) {
     hl.innerHTML = '<div class="hist-empty">暂无历史记录</div>';
+    viewingId = null;
     return;
   }
   hl.innerHTML = history.map(r => {
     const top3 = r.results.slice(0,3).map(x => `${x.n}${x.e}×${x.c}`).join(' ');
     const chk = selected.has(r.id) ? ' checked' : '';
+    const act = viewingId === r.id ? ' active' : '';
     return `
-      <div class="hist-item">
-        <input type="checkbox" ${chk} onchange="toggleSel(${r.id})">
+      <div class="hist-item${act}" onclick="viewHistory(${r.id})">
+        <input type="checkbox" ${chk} onchange="toggleSel(${r.id})" onclick="event.stopPropagation()">
         <span class="hist-time">${r.time}</span>
         <span class="hist-summ">${top3}</span>
-        <button class="hist-del" onclick="delOne(${r.id})">✕</button>
+        <button class="hist-del" onclick="event.stopPropagation();delOne(${r.id})">✕</button>
       </div>`;
   }).join('');
 }
 
 // ========== 历史操作 ==========
+function viewHistory(id) {
+  viewingId = id;
+  const rec = history.find(r => r.id === id);
+  if (rec) renderCurrent(rec.results);
+  renderHistory();  // 刷新高亮
+}
+
 function toggleSel(id) { selected.has(id) ? selected.delete(id) : selected.add(id); }
 function selectAll() { selected = new Set(history.map(r => r.id)); renderHistory(); }
 function clearSelect() { selected.clear(); renderHistory(); }
